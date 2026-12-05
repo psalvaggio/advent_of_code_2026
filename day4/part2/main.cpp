@@ -2,10 +2,12 @@
 #include <fstream>
 #include <iostream>
 #include <numeric>
+#include <optional>
 #include <ranges>
 #include <sstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 constexpr bool test(std::string_view barcode, std::string_view candidate) {
   auto len = barcode.size();
@@ -79,24 +81,44 @@ constexpr bool tryHelper(std::string_view barcode, std::string_view candidate,
 
 constexpr bool tryPatternsOfLength(std::string_view barcode, int length) {
   // Seed with static stuff
-  std::string candidate(length, '?');
-  int n_wildcards = 0;
-  size_t first_wildcard = length;
+  std::string base_candidate(length, '?');
+  std::vector<size_t> wildcards;
   for (size_t i = 0; i < length; i++) {
     if (barcode[i] != '?') {
-      candidate[i] = barcode[i];
+      base_candidate[i] = barcode[i];
     } else {
-      if (first_wildcard == length) {
-        first_wildcard = i;
-      }
-      n_wildcards++;
+      wildcards.push_back(i);
     }
   }
 
-  if (n_wildcards == 0)
-    return test(barcode, candidate);
+  if (wildcards.empty())
+    return test(barcode, base_candidate);
 
-  return tryHelper(barcode, candidate, first_wildcard);
+  if (!viable(barcode, base_candidate))
+    return false;
+
+  // If we have a viable pattern, then places where our wildcards are have not
+  // have conflicting charcacters in the barcode.
+  for (std::size_t i = 0; i < wildcards.size(); i++) {
+    std::optional<char> seen;
+    for (std::size_t j = wildcards[i]; j < barcode.size(); j += length) {
+      char c = barcode[j];
+      if (c == '?')
+        continue;
+      if (!seen.has_value()) {
+        seen = c;
+      } else if (*seen != c) {
+        return false;
+      }
+    }
+
+    if (seen.has_value())
+      base_candidate[wildcards[i]] = *seen;
+    else
+      base_candidate[wildcards[i]] = kOptions[0];
+  }
+
+  return test(barcode, base_candidate);
 }
 
 constexpr int computeLine(std::string_view line) {
@@ -132,8 +154,8 @@ constexpr int getAnswer(const std::string_view input_data) {
   return res;
 }
 
-// static_assert(getAnswer("rgbrgbrgbr\n?rv\no??v???y\n??bg?v??\n??b?????\n???")
-// == 16);
+// static_assert(getAnswer("rgbrgbrgbr\n?rv\no??v???y\n??bg?v??\n??b?????\n???") ==
+              // 16);
 
 constexpr char data[] = {
 #embed "input.txt"
@@ -142,23 +164,3 @@ constexpr std::string_view input_data{data, sizeof(data)};
 
 constexpr int answer = getAnswer(input_data);
 static_assert(answer == 0);
-
-/*
-int getAnswerRuntime() {
-  std::ifstream file("input.txt");
-  if (!file.is_open()) {
-    throw std::runtime_error("Could not open file");
-  }
-
-  std::ostringstream buffer;
-  buffer << file.rdbuf();
-  auto contents = buffer.str();
-  return getAnswer(contents);
-}
-
-int main() {
-  int answer = getAnswerRuntime();
-  std::cout << answer << std::endl;
-  return 0;
-}
-*/
