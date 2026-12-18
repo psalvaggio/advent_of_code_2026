@@ -7,3 +7,10 @@ Some of these require upping the default thresholds on what `constexpr` can norm
 ```bash
 g++ -std=c++26 -fconstexpr-steps=1000000000 -fconstexpr-depth=25000 -fexperimental-new-constant-interpreter <filename>
 ```
+
+## What I couldn't get to work
+
+Day 9, Part 2:
+
+I solved this with a somewhat-optimized backtracking algorithm, but it still
+took 20-30 seconds to solve when compiled, the solution space 

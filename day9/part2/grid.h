@@ -1,6 +1,8 @@
 #pragma once
 
+#include <flat_map>
 #include <memory>
+#include <utility>
 
 template <typename T> class Grid {
 public:
@@ -19,11 +21,16 @@ public:
 
   constexpr Grid(Grid &&other) = default;
 
-  constexpr T &operator()(int r, int c) {
-    if (r < 0 || c < 0 || r >= h_ || c >= w_)
-      return overflow_val_;
-    return data_[r * w_ + c];
+  constexpr void set(int r, int c, T val) {
+    if (tracking_changes_) {
+      auto x = std::make_pair(r, c);
+      if (!rollback_.contains(x)) {
+        rollback_[x] = (*this)(r, c);
+      }
+    }
+    data_[r * w_ + c] = val;
   }
+
   constexpr T operator()(int r, int c) const {
     if (r < 0 || c < 0 || r >= h_ || c >= w_)
       return overflow_val_;
@@ -39,10 +46,32 @@ public:
       data_[i] = v;
   }
 
+  constexpr void trackChanges() {
+    tracking_changes_ = true;
+    rollback_.clear();
+  }
+
+  constexpr bool trackingChanges() const { return trackingChanges; }
+
+  constexpr void commit() {
+    tracking_changes_ = false;
+    rollback_.clear();
+  }
+
+  constexpr void rollback() {
+    tracking_changes_ = false;
+    for (const auto &[loc, val] : rollback_) {
+      data_[loc.first * w_ + loc.second] = val;
+    }
+    rollback_.clear();
+  }
+
 private:
   std::unique_ptr<T[]> data_;
   int h_;
   int w_;
   int n_;
   T overflow_val_;
+  bool tracking_changes_ = false;
+  std::flat_map<std::pair<int, int>, T> rollback_;
 };

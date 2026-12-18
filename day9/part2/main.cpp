@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <flat_map>
 #include <flat_set>
+#include <iostream>
 #include <optional>
 #include <ranges>
 #include <stdexcept>
@@ -31,27 +32,30 @@ constexpr Grid<uint8_t> parseGrid(std::string_view data) {
 
   Grid<uint8_t> g(width, width, static_cast<uint8_t>(OBSTRUCTION));
   for (int i = 0, pos = 0; i < data.size(); i++, pos++) {
-    auto c = data[i];
-    auto &dst = g(pos / width, pos % width);
-    if (c == '.') {
+    auto x = data[i];
+    int r = pos / width;
+    int c = pos % width;
+    uint8_t dst = 0;
+    if (x == '.')
       dst = VERTICAL | HORIZONTAL | DOWN_RIGHT | DOWN_LEFT | UP_RIGHT | UP_LEFT;
-    } else if (c == '#') {
+    else if (x == '#')
       dst = OBSTRUCTION;
-    } else if (c == '|') {
+    else if (x == '|')
       dst = VERTICAL;
-    } else if (c == '-') {
+    else if (x == '-')
       dst = HORIZONTAL;
-    } else if (c == 'F') {
+    else if (x == 'F')
       dst = DOWN_RIGHT;
-    } else if (c == '7') {
+    else if (x == '7')
       dst = DOWN_LEFT;
-    } else if (c == 'L') {
+    else if (x == 'L')
       dst = UP_RIGHT;
-    } else if (c == 'J') {
+    else if (x == 'J')
       dst = UP_LEFT;
-    } else {
+    else
       pos--;
-    }
+    if (dst != 0)
+      g.set(pos / width, pos % width, dst);
   }
 
   return g;
@@ -68,12 +72,16 @@ public:
         height_(board_.h()), width_(board_.w()) {
     // Nothing can point towards an obstruction (edges are obstructions)
     for (int i = 0; i < width_; i++) {
-      board_(0, i) &= ~(VERTICAL | UP_LEFT | UP_RIGHT);
-      board_(height_ - 1, i) &= ~(VERTICAL | DOWN_LEFT | DOWN_RIGHT);
+      board_.set(0, i, board_(0, i) & (~(VERTICAL | UP_LEFT | UP_RIGHT)));
+      board_.set(height_ - 1, i,
+                 board_(height_ - 1, i) &
+                     (~(VERTICAL | DOWN_LEFT | DOWN_RIGHT)));
     }
     for (int i = 0; i < height_; i++) {
-      board_(i, 0) &= ~(HORIZONTAL | UP_LEFT | DOWN_LEFT);
-      board_(i, width_ - 1) &= ~(HORIZONTAL | DOWN_RIGHT | UP_RIGHT);
+      board_.set(i, 0, board_(i, 0) & (~(HORIZONTAL | UP_LEFT | DOWN_LEFT)));
+      board_.set(i, width_ - 1,
+                 board_(i, width_ - 1) &
+                     (~(HORIZONTAL | DOWN_RIGHT | UP_RIGHT)));
     }
     for (int r = 0; r < height_; r++) {
       for (int c = 0; c < width_; c++) {
@@ -81,13 +89,13 @@ public:
           continue;
 
         if (r > 0)
-          board_(r - 1, c) &= ~kDownOptions;
+          board_.set(r - 1, c, board_(r - 1, c) & ~kDownOptions);
         if (r < height_ - 1)
-          board_(r + 1, c) &= ~kUpOptions;
+          board_.set(r + 1, c, board_(r + 1, c) & ~kUpOptions);
         if (c > 0)
-          board_(r, c - 1) &= ~kRightOptions;
+          board_.set(r, c - 1, board_(r, c - 1) & ~kRightOptions);
         if (c < width_ - 1)
-          board_(r, c + 1) &= ~kLeftOptions;
+          board_.set(r, c + 1, board_(r, c + 1) & ~kLeftOptions);
       }
     }
     // Corners will by construction be resolved here
@@ -104,7 +112,7 @@ public:
     for (int r = 0; r < height_; r++) {
       for (int c = 0; c < width_; c++) {
         // Skip any obstruction or pipe that has been propagated to already
-        auto &self = board_(r, c);
+        auto self = board_(r, c);
         if (self == OBSTRUCTION || !isResolved(self) || loop_check_(r, c) != 0)
           continue;
 
@@ -114,11 +122,11 @@ public:
           auto [r0, c0] = stack.back();
           stack.pop_back();
 
-          auto &lc = loop_check_(r0, c0);
+          auto lc = loop_check_(r0, c0);
           if (lc == idx)
             continue;
 
-          lc = idx;
+          loop_check_.set(r0, c0, idx);
           auto v = board_(r0, c0);
           if (pointedUp(v) && isResolved(r0 - 1, c0))
             stack.emplace_back(r0 - 1, c0);
@@ -129,13 +137,6 @@ public:
           if (pointedRight(v) && isResolved(r0, c0 + 1))
             stack.emplace_back(r0, c0 + 1);
         }
-      }
-    }
-    for (int r = 0; r < height_; r++) {
-      for (int c = 0; c < width_; c++) {
-        auto lc = loop_check_(r, c);
-        if (lc != 0)
-          loops_.insert(lc);
       }
     }
   }
@@ -156,15 +157,11 @@ public:
     return res;
   }
 
-  constexpr std::uint8_t &operator()(int r, int c) { return board_(r, c); }
-
-  constexpr std::uint8_t operator()(int r, int c) const { return board_(r, c); }
-
   constexpr bool resolveCell(int r, int c, uint8_t val) {
-    auto &b = board_(r, c);
+    auto b = board_(r, c);
     if ((b & val) == 0)
       return false;
-    board_(r, c) = val;
+    board_.set(r, c, val);
 
     auto left = board_(r, c - 1);
     auto up = board_(r - 1, c);
@@ -188,9 +185,9 @@ public:
       neighbors[n++] = loop_check_(r, c + 1);
 
     if (n == 0) {
-      loop_check_(r, c) = next_loop_++;
+      loop_check_.set(r, c, next_loop_++);
     } else if (n == 1) {
-      loop_check_(r, c) = neighbors[0];
+      loop_check_.set(r, c, neighbors[0]);
     } else if (neighbors[0] == neighbors[1]) {
       if (neighbors[0] != 1)
         return false;
@@ -213,16 +210,16 @@ public:
       }
       if (!all_resolved || any_non01)
         return false;
-      loop_check_(r, c) = neighbors[0];
+      loop_check_.set(r, c, neighbors[0]);
     } else {
       auto min_lc = std::min(neighbors[0], neighbors[1]);
       auto max_lc = std::max(neighbors[0], neighbors[1]);
-      loop_check_(r, c) = min_lc;
+      loop_check_.set(r, c, min_lc);
       for (int r = 0; r < height_; r++) {
         for (int c = 0; c < width_; c++) {
-          auto &lc = loop_check_(r, c);
+          auto lc = loop_check_(r, c);
           if (lc == max_lc)
-            lc = min_lc;
+            loop_check_.set(r, c, min_lc);
         }
       }
     }
@@ -239,7 +236,7 @@ public:
 
       for (int r = 0; r < height_; r++) {
         for (int c = 0; c < width_; c++) {
-          auto &self = board_(r, c);
+          auto self = board_(r, c);
           if (isResolved(self))
             continue;
 
@@ -277,8 +274,12 @@ public:
 
           if (self != orig) {
             deduced++;
-            if (isResolved(self) && !resolveCell(r, c, self))
-              return false;
+            if (isResolved(self)) {
+              if (!resolveCell(r, c, self))
+                return false;
+            } else {
+              board_.set(r, c, self);
+            }
           }
         }
       }
@@ -287,11 +288,7 @@ public:
     return true;
   }
 
-  constexpr std::string solve(std::string &debug) {
-    debug += "Initial:\n" + to_string();
-    deduce();
-    debug += "\nFirst Deduce:\n" + to_string();
-
+  constexpr std::string solve() {
     // We're gonna do a backtracking algorithm. Start by capturing our solution
     // space by finding all options for all unresolved cells.
     std::vector<std::pair<int, int>> unresolved;
@@ -323,16 +320,10 @@ public:
     // length patches and seeing if they result in a conflict, then eliminating
     // those possibilities.
     int n_eliminated = 1;
+    int n = 0;
     while (n_eliminated > 0) {
       n_eliminated = 0;
       computeUnresolved();
-
-      debug += "\nUnresolved (" + int_to_string(unresolved.size()) + "):\n";
-      for (size_t i = 0; i < unresolved.size(); i++) {
-        debug += "(" + int_to_string(unresolved[i].first) + "," +
-                 int_to_string(unresolved[i].second) +
-                 "): " + int_to_string(possibilities[i].size()) + " options\n";
-      }
 
       for (size_t i = 0; i < unresolved.size(); i++) {
         int n_viable = 0;
@@ -348,16 +339,10 @@ public:
           }
         }
         if (n_viable == 1) {
-          debug += "\n(" + int_to_string(unresolved[i].first) + "," +
-                   int_to_string(unresolved[i].second) +
-                   "): only had one option ";
-          debug += to_char(possibilities[i][viable_idx]);
-
           if (!resolveCell(unresolved[i].first, unresolved[i].second,
                            possibilities[i][viable_idx]))
             throw std::logic_error("");
 
-          debug += "\n" + to_string();
           n_eliminated++;
           break;
         }
@@ -431,7 +416,7 @@ public:
       for (int c = 0; c < width_; c++) {
         if (!isResolved(r, c))
           continue;
-        cost += (1 + r + 1000 * c) * base_cost((*this)(r, c));
+        cost += (1 + r + 1000 * c) * base_cost(board_(r, c));
       }
     }
     return cost;
@@ -440,7 +425,6 @@ public:
 private:
   Grid<uint8_t> board_;
   Grid<int> loop_check_;
-  std::flat_set<int> loops_;
   int height_;
   int width_;
   std::uint8_t dummyObstruction = OBSTRUCTION;
@@ -450,11 +434,7 @@ private:
 // constexpr std::size_t getAnswer(std::string_view input) {
 constexpr std::string getAnswer(std::string_view input) {
   Board board(input);
-  std::string s;
-  board.solve(s);
-  // return s;
-  // return board.to_string();
-  // board.solve();
+  board.solve();
   return int_to_string(board.cost());
 }
 
@@ -465,4 +445,10 @@ constexpr char data[] = {
 };
 constexpr std::string_view input_data{data, sizeof(data)};
 
-static_assert(false, getAnswer(input_data));
+// static_assert(false, getAnswer(input_data));
+
+int main() {
+  std::string in(input_data);
+  std::cout << getAnswer(in) << std::endl;
+  return 0;
+}
