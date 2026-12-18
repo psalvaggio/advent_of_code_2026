@@ -13,4 +13,6 @@ g++ -std=c++26 -fconstexpr-steps=1000000000 -fconstexpr-depth=25000 -fexperiment
 Day 9, Part 2:
 
 I solved this with a somewhat-optimized backtracking algorithm, but it still
-took 20-30 seconds to solve when compiled, the solution space 
+took 20-30 seconds to solve when compiled, the solution space was so large
+that I would have needed a completely different algorithm to even get close
+to a viable constexpr solution.
