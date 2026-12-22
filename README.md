@@ -8,6 +8,8 @@ Some of these require upping the default thresholds on what `constexpr` can norm
 g++ -std=c++26 -fconstexpr-steps=1000000000 -fconstexpr-depth=25000 -fexperimental-new-constant-interpreter <filename>
 ```
 
+<image src="done.png" />
+
 ## What I couldn't get to work
 
 Day 9, Part 2:
